@@ -35,12 +35,10 @@ carries the version that was last published plus one. Bump `main` itself at ever
 
 ### Changed
 
-- AD rule failures are canonical `ADRuleError` values across linearize, transpose and
-  eager paths (#33). (Already present in `0.2.0`.)
 - Default dev/test profiles no longer emit debug info (#46).
-- The `computegraph` dependency resolves from crates.io (`0.1.0`) instead of a pinned git
-  revision; the crate is verified to build and pass its tests against the published
-  `computegraph 0.1.0`.
+- `main` resolves `computegraph` from crates.io (`0.1.0`), as `0.2.0` did, instead of a
+  pinned git revision; the crate is verified to build and pass its tests against the
+  published `computegraph 0.1.0`.
 - README archive notice updated: the repository is superseded by `tenferro-ad` for
   tenferro's own use, but `tidu` is still published, and `0.3.0` exists because
   `tenferro-ad` needs `tidu::walk`.

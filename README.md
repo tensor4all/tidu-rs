@@ -3,7 +3,8 @@
 > implementation this repository was meant to be extracted *from*. That extraction was
 > considered and explicitly deferred (tenferro-rs#1695 → #974, "not now"), and the AD
 > vocabulary is now owned by tenferro rather than by a shared traits crate.
-> The published `tidu` crate stays installable; nothing here will receive changes.
+> The published `tidu` crate stays installable. One exception: `0.3.0` was released because
+> `tenferro-ad` needs `tidu::walk`, which landed after `0.2.0`; nothing else is planned.
 > See tidu-rs#48 for the decision and the crates.io check.
 
 # tidu-rs

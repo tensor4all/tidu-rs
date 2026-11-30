@@ -31,6 +31,8 @@ enum Op {
     BadInactive,
     ResidualHelper,
     TangentHelper,
+    ResidualOut,
+    Split,
 }
 
 impl GraphOperation for Op {
@@ -41,12 +43,20 @@ impl GraphOperation for Op {
     fn input_count(&self) -> usize {
         match self {
             Self::Add => 2,
-            Self::Probe | Self::BadInactive | Self::ResidualHelper | Self::TangentHelper => 1,
+            Self::Probe
+            | Self::BadInactive
+            | Self::ResidualHelper
+            | Self::TangentHelper
+            | Self::ResidualOut
+            | Self::Split => 1,
         }
     }
 
     fn output_count(&self) -> usize {
-        1
+        match self {
+            Self::Split => 2,
+            _ => 1,
+        }
     }
 }
 
@@ -110,6 +120,40 @@ impl Primitive for Op {
                     },
                 )[0];
                 Ok(vec![Some(mixed)])
+            }
+            Self::Split => {
+                let Some(dx) = tangent_in[0] else {
+                    return Ok(vec![None, None]);
+                };
+                let active = OperationRole::Linearized {
+                    active_mask: vec![true],
+                };
+                let first = builder.add_primitive(
+                    Self::TangentHelper,
+                    vec![PrimitiveValue::Local(dx)],
+                    active.clone(),
+                )[0];
+                let second = builder.add_primitive(
+                    Self::TangentHelper,
+                    vec![PrimitiveValue::Local(dx)],
+                    active,
+                )[0];
+                Ok(vec![Some(first), Some(second)])
+            }
+            Self::ResidualOut => {
+                if tangent_in[0].is_none() {
+                    return Ok(vec![None]);
+                }
+                // A residual-only value (built from the primal, no tangent flow)
+                // returned as the requested tangent output.
+                let residual = builder.add_primitive(
+                    Self::ResidualHelper,
+                    vec![PrimitiveValue::External(primal_in[0].clone())],
+                    OperationRole::Linearized {
+                        active_mask: vec![false],
+                    },
+                )[0];
+                Ok(vec![Some(residual)])
             }
             _ => Ok(vec![tangent_in[0]]),
         }
@@ -229,4 +273,105 @@ fn linear_transpose_marks_residual_and_tangent_inputs_distinctly() {
         matches!(add_inputs[1], PrimitiveTransposeInput::Linear { .. }),
         "active tangent helper must be marked as a linear transpose input: {add_inputs:?}"
     );
+}
+
+/// `y = op(a)` where `a` is an input of the graph; `a` is not differentiated
+/// directly but aliased to another value through the `aliases` map.
+fn aliased_input_graph(op: Op) -> (computegraph::resolve::ResolvedView<Op>, ValueKey<Op>, Key) {
+    let mut builder = GraphBuilder::<Op>::new();
+    let a_key = Key::User(1);
+    let a = builder.add_input(a_key.clone());
+    let y = builder.add_operation(op, vec![ValueRef::Local(a)], OperationRole::Primary)[0];
+    builder.set_outputs(vec![y]);
+    let graph = Arc::new(builder.build());
+    let y_key = graph.values()[y].key.clone();
+    (resolve(vec![graph]), y_key, a_key)
+}
+
+fn has_add(linear: &tidu::LinearizedGraph<Op>) -> bool {
+    linear
+        .as_graph()
+        .operations()
+        .iter()
+        .any(|node| node.operation == Op::Add)
+}
+
+#[test]
+fn linearize_carries_the_tangent_through_an_input_alias_to_a_differentiated_input() {
+    let (view, y_key, a_key) = aliased_input_graph(Op::Probe);
+    let x_key = Key::User(0);
+    let aliases = HashMap::from([(a_key, ValueKey::Input(x_key.clone()))]);
+    let mut ctx = SeenTransposeInputs::default();
+
+    let linear = linearize(&view, &[y_key], &[x_key], 0, &mut ctx, &aliases).unwrap();
+
+    assert!(
+        has_add(&linear),
+        "the Probe rule must have run on the tangent that reached `a` through the alias"
+    );
+}
+
+#[test]
+fn linearize_gives_an_absent_tangent_through_an_alias_to_an_unreachable_value() {
+    let (view, y_key, a_key) = aliased_input_graph(Op::Probe);
+    // The alias target is neither differentiated nor defined by the graph.
+    let aliases = HashMap::from([(a_key, ValueKey::Input(Key::User(7)))]);
+    let mut ctx = SeenTransposeInputs::default();
+
+    let linear = linearize(&view, &[y_key], &[Key::User(0)], 0, &mut ctx, &aliases).unwrap();
+
+    assert!(
+        !has_add(&linear),
+        "no tangent reaches `a`, so the rule must not run and nothing is emitted"
+    );
+    assert!(linear.as_graph().outputs().is_empty());
+}
+
+#[test]
+fn linearize_rejects_a_residual_value_returned_as_an_active_tangent_output() {
+    let (view, y_key, x_key) = resolved_probe_graph(Op::ResidualOut);
+    let mut ctx = SeenTransposeInputs::default();
+
+    let err = linearize(&view, &[y_key], &[x_key], 0, &mut ctx, &HashMap::new())
+        .err()
+        .expect("a residual-only value is not a tangent output");
+
+    // This is the guard in `SplitGraphBuilder::set_linear_primal`, reached as soon as the
+    // rule returns; the later "requested tangent output" check in `linearize` is
+    // defense in depth that no rule can reach through the public API.
+    let message = err.to_string();
+    assert!(
+        message.contains("returned a residual value as an active tangent output"),
+        "unexpected error: {message}"
+    );
+}
+
+#[test]
+fn linearize_gives_a_multi_output_operation_one_tangent_per_output() {
+    let mut builder = GraphBuilder::<Op>::new();
+    let x_key = Key::User(0);
+    let x = builder.add_input(x_key.clone());
+    let outs = builder.add_operation(Op::Split, vec![ValueRef::Local(x)], OperationRole::Primary);
+    builder.set_outputs(outs.clone());
+    let graph = Arc::new(builder.build());
+    let out_keys: Vec<_> = outs
+        .iter()
+        .map(|id| graph.values()[*id].key.clone())
+        .collect();
+    let view = resolve(vec![graph]);
+    let mut ctx = SeenTransposeInputs::default();
+
+    let linear = linearize(&view, &out_keys, &[x_key], 0, &mut ctx, &HashMap::new()).unwrap();
+
+    let tangent_helpers = linear
+        .as_graph()
+        .operations()
+        .iter()
+        .filter(|node| node.operation == Op::TangentHelper)
+        .count();
+    assert_eq!(
+        tangent_helpers, 2,
+        "the JVP rule runs once and emits one tangent per output"
+    );
+    assert_eq!(linear.as_graph().outputs().len(), 2);
 }

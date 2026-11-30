@@ -1,8 +1,8 @@
 [package]
 name = "tidu"
-version = "0.1.0"
+version = "0.3.0"
 edition = "2021"
-rust-version = "1.56"
+rust-version = "1.65"
 authors = ["Hiroshi Shinaoka <h.shinaoka@gmail.com>"]
 license = "MIT OR Apache-2.0"
 description = "Automatic-differentiation transforms (linearize, transpose, eager reverse-mode) for primitive computation graphs."
@@ -10,6 +10,18 @@ repository = "https://github.com/tensor4all/tidu-rs"
 readme = "README.md"
 keywords = ["autodiff", "gradient", "jvp", "vjp", "computation-graph"]
 categories = ["mathematics", "science"]
+# Development-only material that must not ship: CI config, agent rules, local tooling,
+# design plans/specs, coverage thresholds, and committed Python bytecode.
+exclude = [
+    ".codegraph/",
+    ".github/",
+    "AGENTS.md",
+    "CLAUDE.md",
+    "coverage-thresholds.json",
+    "docs/superpowers/",
+    "scripts/",
+    "tests/__pycache__/",
+]
 
 [workspace]
 
@@ -23,7 +35,7 @@ debug = 0
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(coverage)'] }
 
 [dependencies]
-computegraph = { version = "0.1.0", git = "https://github.com/tensor4all/computegraph-rs.git", rev = "691def2d82fd4367b397d61209449f68e82050b7" }
+computegraph = "0.1.0"
 
 [dev-dependencies]
 ndarray = "0.16"

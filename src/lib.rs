@@ -42,6 +42,7 @@ mod linearized_graph;
 mod primitive_graph;
 pub mod rules;
 mod split_builder;
+pub mod walk;
 
 pub use linear_transpose::{linear_transpose, linear_transpose_with_builder};
 pub use linearize::linearize;

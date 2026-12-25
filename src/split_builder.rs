@@ -10,6 +10,9 @@ enum SplitValue {
     Linear(LocalValueId),
 }
 
+/// The linear graph, its shared residual parent, and optional primal keys indexed by linear value ID.
+type SplitGraphs<Op> = (Graph<Op>, Arc<Graph<Op>>, Vec<Option<ValueKey<Op>>>);
+
 pub(crate) struct SplitGraphBuilder<Op: GraphOperation> {
     residual: GraphBuilder<Op>,
     linear: GraphBuilder<Op>,
@@ -70,10 +73,7 @@ impl<Op: GraphOperation> SplitGraphBuilder<Op> {
         self.first_error.take()
     }
 
-    pub(crate) fn finish(
-        mut self,
-        linear_outputs: Vec<LocalValueId>,
-    ) -> (Graph<Op>, Arc<Graph<Op>>, Vec<Option<ValueKey<Op>>>) {
+    pub(crate) fn finish(mut self, linear_outputs: Vec<LocalValueId>) -> SplitGraphs<Op> {
         if !linear_outputs.is_empty() {
             self.linear.set_outputs(linear_outputs);
         }

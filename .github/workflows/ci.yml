@@ -102,3 +102,65 @@ jobs:
           bash scripts/build_docs_site.sh /tmp/tidu-docs-site-stale
           test -f /tmp/tidu-docs-site-stale/docs/index.html
           test ! -e /tmp/tidu-docs-site-stale/docs/stale.html
+
+  single-version-check:
+    name: single-version dependency check (reporting)
+    runs-on: ubuntu-latest
+    if: ${{ !cancelled() }}
+    steps:
+      - name: Checkout consumer repository
+        id: consumer_checkout
+        uses: actions/checkout@v4
+      - name: Install Rust toolchain
+        id: rust_toolchain
+        if: ${{ !cancelled() && steps.consumer_checkout.outcome == 'success' }}
+        uses: dtolnay/rust-toolchain@stable
+      - name: Checkout pinned single-version checker and inventory
+        id: meta_checkout
+        if: ${{ !cancelled() && steps.consumer_checkout.outcome == 'success' }}
+        uses: actions/checkout@v4
+        with:
+          repository: tensor4all/tensor4all-meta
+          ref: 3058450480866f47f21574bb9eb06527a482f2eb
+          path: .single-version-checker
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Run offline single-version check (reporting, ephemeral lock)
+        id: run_check
+        if: >-
+          !cancelled() &&
+          steps.consumer_checkout.outcome == 'success' &&
+          steps.rust_toolchain.outcome == 'success' &&
+          steps.meta_checkout.outcome == 'success'
+        env:
+          CONSUMER_REPO: ${{ github.repository }}
+          CONSUMER_SHA: ${{ github.sha }}
+          CHECKER_SHA: 3058450480866f47f21574bb9eb06527a482f2eb
+          REPORT_DIR: ${{ runner.temp }}/single-version-report
+        run: |
+          set -u
+          mkdir -p "${REPORT_DIR}"
+          python3 .single-version-checker/scripts/run-single-version-check.py \
+            --repo-root . \
+            --repo "${CONSUMER_REPO}" \
+            --manifest-path Cargo.toml \
+            --inventory .single-version-checker/stack/owned.json \
+            --lock-policy ephemeral \
+            --config-id manifest-default \
+            --target x86_64-unknown-linux-gnu \
+            --prefetch \
+            --mode reporting \
+            --fail-on-error \
+            --consumer-sha "${CONSUMER_SHA}" \
+            --checker-sha "${CHECKER_SHA}" \
+            --require-pinned-checker-sha \
+            --json-out "${REPORT_DIR}/report.json" \
+            --markdown-out "${REPORT_DIR}/report.md"
+      - name: Upload structured single-version report
+        if: always() && steps.run_check.outcome != 'skipped'
+        uses: actions/upload-artifact@v4
+        with:
+          name: single-version-check-report
+          path: ${{ runner.temp }}/single-version-report
+          if-no-files-found: error
+          retention-days: 30

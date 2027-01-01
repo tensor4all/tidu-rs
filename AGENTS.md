@@ -4,12 +4,16 @@ Read `README.md` before starting work.
 
 ## Shared Tensor4all Rules
 
-Cross-repository agent rules live in
-[`tensor4all/tensor4all-agent-rules`](https://github.com/tensor4all/tensor4all-agent-rules).
-Prefer the latest online version; if offline, use a sibling checkout at
-`../tensor4all-agent-rules`. Read `rules/index.md` first, then load only the
-rule files relevant to the task. The guidelines below are tidu-specific and
-take precedence for this repository.
+Before acting, read the latest shared tensor4all agent rules, starting from:
+
+```bash
+gh api repos/tensor4all/tensor4all-agent-rules/contents/rules/index.md -H 'Accept: application/vnd.github.raw'
+```
+
+If the command fails, stop and say so. Use the sibling checkout
+`../tensor4all-agent-rules/rules/index.md` only for work without network access.
+Load only the rule files relevant to the task. The guidelines below are
+tidu-specific and take precedence for this repository.
 
 ## General Guidelines
 

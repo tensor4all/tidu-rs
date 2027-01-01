@@ -2,6 +2,13 @@
 
 Read `README.md` before starting work.
 
+## Status
+
+tidu is maintained: `tenferro-ad` in
+[tenferro-rs](https://github.com/tensor4all/tenferro-rs) depends on `tidu 0.3.0`
+(released for tenferro-rs#2798, which needs `tidu::walk`). This repository is not
+read-only.
+
 ## Shared Tensor4all Rules
 
 Before acting, read the latest shared tensor4all agent rules, starting from:
